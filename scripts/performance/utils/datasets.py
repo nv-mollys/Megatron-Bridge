@@ -83,6 +83,7 @@ def create_c4_dataset_config(
     random_seed=1234,
     fast_cache_load=False,
     defer_npy_index_mmap=False,
+    eod_mask_loss=False,
 ):
     """Create C4 dataset configuration for Megatron-Bridge.
 
@@ -125,7 +126,7 @@ def create_c4_dataset_config(
         random_seed=random_seed,
         reset_attention_mask=False,
         reset_position_ids=False,
-        eod_mask_loss=False,
+        eod_mask_loss=eod_mask_loss,
         seq_length=seq_length,
         num_dataset_builder_threads=1,
         blend=None,

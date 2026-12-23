@@ -120,6 +120,7 @@ def _apply_training_argparse_overrides(config, args):
                 train_shards=tuple(args.c4_train_shards),
                 index_mapping_dir=args.index_mapping_dir,
                 random_seed=getattr(config.dataset, "random_seed", 1234) or 1234,
+                eod_mask_loss=getattr(config.dataset, "eod_mask_loss", False),
                 num_workers=getattr(config.dataset, "num_workers", 1),
                 pin_memory=getattr(config.dataset, "pin_memory", False),
                 persistent_workers=getattr(config.dataset, "persistent_workers", True),
