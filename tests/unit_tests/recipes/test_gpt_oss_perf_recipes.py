@@ -65,6 +65,10 @@ _GPT_OSS_PACKAGE = importlib.import_module("megatron.bridge.perf_recipes.gpt_oss
 _GPT_OSS_20B_RECIPES = tuple(
     factory for factory in discover_recipe_factories(_GPT_OSS_PACKAGE) if "_20b_" in factory.__name__
 )
+# GB300 and VRNVL72 recipes use the MLPerf model architecture instead of the Hugging Face GPT-OSS one.
+_MLPERF_ARCHITECTURE_20B_RECIPES = tuple(
+    factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ or "_vrnvl72_" in factory.__name__
+)
 
 
 @dataclass(frozen=True)
@@ -388,11 +392,6 @@ def test_gpt_oss_20b_perf_recipes_enable_fused_rope(
     assert model.position_embedding_type == "rope"
 
 
-_MLPERF_ARCHITECTURE_20B_RECIPES = tuple(
-    factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ or "_vrnvl72_" in factory.__name__
-)
-
-
 @pytest.mark.parametrize("recipe_factory", _MLPERF_ARCHITECTURE_20B_RECIPES, ids=lambda factory: factory.__name__)
 def test_gpt_oss_20b_gb300_vrnvl72_perf_recipes_use_mlperf_architecture(
     recipe_factory: Callable[[], ConfigContainer],
@@ -408,7 +407,9 @@ def test_gpt_oss_20b_gb300_vrnvl72_perf_recipes_use_mlperf_architecture(
     assert model.softmax_type == "vanilla"
     assert model.window_size == (128, 0)
     assert model.window_attn_skip_freq == 2
-    assert model.qk_layernorm is True
+    # q/k layernorm stays off: Megatron-Core does not allow it together with fused single-QKV RoPE.
+    assert model.qk_layernorm is False
+    assert model.fused_single_qkv_rope is True
     assert model.layernorm_epsilon == 1e-06
     assert model.init_method_std == 0.008
     assert model.embedding_init_method_std == 0.008
