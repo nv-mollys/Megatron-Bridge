@@ -70,6 +70,7 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
     cfg.optimizer.min_lr = 4.25e-05
     cfg.scheduler.lr_warmup_iters = 128
     cfg.scheduler.lr_decay_iters = 1199872
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
     cfg.dataset.eod_mask_loss = True
     cfg.train.manual_gc_interval = 500
     cfg.train.manual_gc_eval = False
@@ -109,6 +110,11 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
 def gpt_oss_20b_pretrain_64gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
     """GPT-OSS 20B pretrain: 64× VRNVL72, MXFP8 (alias of GB300)."""
     cfg = gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config()
+    cfg.scheduler.lr_decay_iters = 1199808
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
+    cfg.dataset.eod_mask_loss = True
+    cfg.train.manual_gc_interval = 500
+    cfg.train.manual_gc_eval = False
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -116,9 +122,19 @@ def gpt_oss_20b_pretrain_64gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
         "CUDA_DEVICE_MAX_CONNECTIONS": 32,
         # CUDA graph and allocator behavior for this recipe.
         "TORCH_NCCL_AVOID_RECORD_STREAMS": 1,
-        # NCCL user-buffer and launch settings.
+        # NCCL settings matching the MLPerf GPT-OSS 20B 16x4x1 (64 GPU) harness leaf. NVLS stays at its
+        # default of enabled.
         "NCCL_NVLS_ENABLE": 1,
-        "NCCL_CTA_POLICY": 1,
+        "NCCL_COLLNET_ENABLE": 0,
+        # The MLPerf leaf moves the parameter all-gathers to copy engines with the ZERO CTA policy
+        # (requires NCCL 2.28 or newer).
+        "NCCL_CTA_POLICY": "ZERO",
+        # NCCL must stay out of the full-iteration CUDA graph registration path.
+        "NCCL_GRAPH_REGISTER": 0,
+        "NCCL_MIN_NCHANNELS": 4,
+        "NCCL_P2P_NET_CHUNKSIZE": 2097152,
+        "NCCL_SHARP_GROUP_SIZE_THRESH": 2,
+        "NCCL_WORK_FIFO_DEPTH": 1048576,
         # HybridEP topology for the target system.
         "NUM_OF_HYBRID_EP_RANKS_PER_NVLINK_DOMAIN": 1,
         "NUM_OF_TOKENS_PER_CHUNK_COMBINE_API": 128,
