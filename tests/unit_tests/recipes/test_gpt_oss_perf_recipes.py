@@ -57,6 +57,7 @@ _TE_GRAPH_SCOPE = ["attn", "moe_router", "moe_preprocess"]
 # The MLPerf GB300 runs at these scales leave NCCL user buffers for DP communication off.
 _NCCL_UB_DISABLED_RECIPES = frozenset(
     {
+        "gpt_oss_20b_pretrain_72gpu_gb300_fp8mx_config",
         "gpt_oss_20b_pretrain_192gpu_gb300_fp8mx_config",
         "gpt_oss_20b_pretrain_512gpu_gb300_fp8mx_config",
     }
@@ -68,6 +69,18 @@ _GPT_OSS_20B_RECIPES = tuple(
 # GB300 and VRNVL72 recipes use the MLPerf model architecture instead of the Hugging Face GPT-OSS one.
 _MLPERF_ARCHITECTURE_20B_RECIPES = tuple(
     factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ or "_vrnvl72_" in factory.__name__
+)
+
+
+_GB300_20B_FP8MX_RECIPES = tuple(
+    factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ and "_fp8mx_" in factory.__name__
+)
+# GB300 MXFP8 recipes that run FP8 dot-product attention with current scaling in the MLPerf harness.
+_GB300_20B_FP8_DPA_RECIPES = frozenset(
+    {
+        "gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config",
+        "gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config",
+    }
 )
 
 
