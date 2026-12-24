@@ -131,6 +131,9 @@ def _apply_gpt_oss_20b_common_configs(cfg: ConfigContainer) -> None:
     cfg.scheduler.start_weight_decay = 0.1
     cfg.scheduler.end_weight_decay = 0.1
     cfg.scheduler.override_opt_param_scheduler = False
+    cfg.scheduler.lr_decay_iters = 1199872
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
+    cfg.dataset.eod_mask_loss = True
 
 
 def _apply_gpt_oss_20b_mlperf_architecture(cfg: ConfigContainer) -> None:
