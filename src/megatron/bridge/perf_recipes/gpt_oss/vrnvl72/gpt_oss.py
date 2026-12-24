@@ -18,6 +18,7 @@ from megatron.bridge.perf_recipes.environment import COMMON_PERF_ENV_VARS
 from megatron.bridge.perf_recipes.gpt_oss.common import (
     ConfigContainer,
     _apply_gpt_oss_20b_common_configs,
+    _apply_gpt_oss_20b_mlperf_architecture,
     _apply_gpt_oss_20b_transformer_engine_graph_configs,
     _benchmark_common,
     _gpt_oss_20b_nvfp4_precision,
@@ -149,6 +150,7 @@ def gpt_oss_20b_pretrain_64gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
 
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
 
     cfg.model.cuda_graph_warmup_steps = 1

@@ -19,6 +19,7 @@ from megatron.bridge.perf_recipes.gpt_oss.common import (
     ConfigContainer,
     _apply_gpt_oss_20b_common_configs,
     _apply_gpt_oss_20b_local_graph_configs,
+    _apply_gpt_oss_20b_mlperf_architecture,
     _apply_gpt_oss_20b_transformer_engine_graph_configs,
     _apply_gpt_oss_120b_full_iter_fp8mx_configs,
     _benchmark_common,
@@ -46,6 +47,7 @@ def gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.cuda_graph_impl = "local"
     cfg.model.cuda_graph_modules = "full_iteration"
@@ -104,6 +106,7 @@ def gpt_oss_20b_pretrain_8gpu_gb300_nvfp4_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.cuda_graph_impl = "transformer_engine"
     cfg.model.cuda_graph_scope = ["attn", "moe_router", "moe_preprocess"]
@@ -156,6 +159,7 @@ def gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_local_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.moe_expert_rank_capacity_factor = 2
     cfg.mixed_precision.fp8_dot_product_attention = True
@@ -208,6 +212,7 @@ def gpt_oss_20b_pretrain_72gpu_gb300_fp8mx_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.cuda_graph_impl = "local"
     cfg.model.cuda_graph_modules = "full_iteration"
@@ -264,6 +269,7 @@ def gpt_oss_20b_pretrain_72gpu_gb300_nvfp4_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.cuda_graph_impl = "transformer_engine"
     cfg.model.cuda_graph_scope = ["attn", "moe_router", "moe_preprocess"]
@@ -316,6 +322,7 @@ def gpt_oss_20b_pretrain_192gpu_gb300_fp8mx_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_local_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.moe_expert_rank_capacity_factor = 7
     # The MLPerf run at this scale does not use NCCL user buffers for DP communication.
@@ -368,6 +375,7 @@ def gpt_oss_20b_pretrain_512gpu_gb300_fp8mx_config() -> ConfigContainer:
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_local_graph_configs(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
 
     cfg.model.cuda_graph_impl = "local"
     cfg.model.cuda_graph_modules = "full_iteration"

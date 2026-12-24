@@ -14,6 +14,8 @@
 # ruff: noqa: F401
 """Common helpers for gpt_oss performance recipes."""
 
+import torch.nn.functional as F
+
 from megatron.bridge.perf_recipes._common import _benchmark_common, _perf_precision
 from megatron.bridge.recipes.gpt_oss.gpt_oss import gpt_oss_20b_pretrain_config, gpt_oss_120b_pretrain_config
 from megatron.bridge.training.comm_overlap import CommOverlapConfig
@@ -129,6 +131,29 @@ def _apply_gpt_oss_20b_common_configs(cfg: ConfigContainer) -> None:
     cfg.scheduler.start_weight_decay = 0.1
     cfg.scheduler.end_weight_decay = 0.1
     cfg.scheduler.override_opt_param_scheduler = False
+
+
+def _apply_gpt_oss_20b_mlperf_architecture(cfg: ConfigContainer) -> None:
+    """Apply the MLPerf GPT-OSS 20B model architecture, which differs from the Hugging Face GPT-OSS model.
+
+    The MLPerf harness model is a bias-free SwiGLU MoE with vanilla softmax attention, a 128-token sliding window,
+    q/k layernorm and a smaller init std. The Hugging Face GPT-OSS model (the recipe default, derived from the
+    bridge) uses biases, a clamped QuickGELU-GLU, learnable softmax sinks and a 127-token window. As a result,
+    recipes that call this helper no longer match the Hugging Face checkpoint.
+    """
+    # Bias-free SwiGLU. add_bias_linear also controls the attention output-projection and router biases.
+    cfg.model.add_bias_linear = False
+    cfg.model.add_qkv_bias = False
+    cfg.model.activation_func = F.silu
+    cfg.model.activation_func_clamp_value = None
+    cfg.model.glu_linear_offset = 0.0
+    # Vanilla softmax (no learnable sinks) with a 128-token sliding window.
+    cfg.model.softmax_type = "vanilla"
+    cfg.model.window_size = (128, 0)
+    cfg.model.qk_layernorm = True
+    cfg.model.layernorm_epsilon = 1e-06
+    cfg.model.init_method_std = 0.008
+    cfg.model.embedding_init_method_std = 0.008
 
 
 def _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg: ConfigContainer) -> None:
