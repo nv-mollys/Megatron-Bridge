@@ -66,9 +66,10 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
 def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
     """GPT-OSS 20B pretrain: 8× VRNVL72, MXFP8 (GB300 layout with VR200 LR and warmup)."""
     cfg = gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config()
-    cfg.optimizer.lr = 0.000425
-    cfg.optimizer.min_lr = 4.25e-05
-    cfg.scheduler.lr_warmup_iters = 128
+    cfg.optimizer.lr = 5e-04
+    cfg.optimizer.min_lr = 5e-05
+    cfg.optimizer.use_layer_wise_param_layout  = False
+    cfg.scheduler.lr_warmup_iters = 256
     cfg.scheduler.lr_decay_iters = 1199872
     cfg.scheduler.lr_wsd_decay_style = "exponential"
     cfg.dataset.eod_mask_loss = True
@@ -103,6 +104,8 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
         # Use cuDNN LayerNorm for this measured baseline.
         "NVTE_NORM_BWD_USE_CUDNN": 1,
         "NVTE_NORM_FWD_USE_CUDNN": 1,
+        "NVTE_DPA_FP8DS_AMAX_ALGO": "most_recent",
+        "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
     }
     return cfg
 
