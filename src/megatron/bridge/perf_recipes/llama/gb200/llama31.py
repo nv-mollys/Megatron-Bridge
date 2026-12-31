@@ -68,7 +68,7 @@ def llama31_8b_pretrain_8gpu_gb200_nvfp4_config() -> ConfigContainer:
     cfg.checkpoint.load_main_params_from_ckpt = False
     cfg.dist.use_tp_pp_dp_mapping = True
     cfg.ddp.nccl_ub = True
-    cfg.model.dense_grouped_gemm = True
+    cfg.model.use_grouped_gemm_for_dense_mlp = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -97,7 +97,7 @@ def llama31_8b_pretrain_8gpu_gb200_nvfp4_config() -> ConfigContainer:
         "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
         "NVTE_DPA_FP8_FORMAT": "HYBRID",
         "NVTE_DPA_FP8_RECIPE": "Float8CurrentScaling",
-        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.dense_grouped_gemm.
+        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.use_grouped_gemm_for_dense_mlp.
         "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
         "NVTE_CUTEDSL_FUSED_GROUPED_MLP_FC1_GLU_RHT_AMAX_TMEM": 0,
     }
@@ -145,7 +145,7 @@ def llama31_8b_pretrain_72gpu_gb200_nvfp4_config() -> ConfigContainer:
     cfg.scheduler.wd_incr_steps = 86400000
     cfg.checkpoint.load_main_params_from_ckpt = False
     cfg.dist.use_tp_pp_dp_mapping = True
-    cfg.model.dense_grouped_gemm = True
+    cfg.model.use_grouped_gemm_for_dense_mlp = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -174,7 +174,7 @@ def llama31_8b_pretrain_72gpu_gb200_nvfp4_config() -> ConfigContainer:
         "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
         "NVTE_DPA_FP8_FORMAT": "HYBRID",
         "NVTE_DPA_FP8_RECIPE": "Float8CurrentScaling",
-        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.dense_grouped_gemm.
+        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.use_grouped_gemm_for_dense_mlp.
         "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
         "NVTE_CUTEDSL_FUSED_GROUPED_MLP_FC1_GLU_RHT_AMAX_TMEM": 0,
     }

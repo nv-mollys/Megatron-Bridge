@@ -34,7 +34,7 @@ def llama31_8b_pretrain_8gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
     # Allocate the DDP parameter and gradient buffers in an NCCL memory pool registered on the DP group.
     cfg.ddp.nccl_ub = True
     # cudnn-frontend has no Rubin kernel for the fused dense MLP grouped GEMM; keep it off on VR.
-    cfg.model.dense_grouped_gemm = False
+    cfg.model.use_grouped_gemm_for_dense_mlp = False
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -76,7 +76,7 @@ def llama31_8b_pretrain_72gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
     # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
     # cudnn-frontend has no Rubin kernel for the fused dense MLP grouped GEMM; keep it off on VR.
-    cfg.model.dense_grouped_gemm = False
+    cfg.model.use_grouped_gemm_for_dense_mlp = False
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
