@@ -14,6 +14,8 @@
 # ruff: noqa: F401
 """Common helpers for gpt_oss performance recipes."""
 
+import torch.nn.functional as F
+
 from megatron.bridge.perf_recipes._common import _benchmark_common, _perf_precision
 from megatron.bridge.recipes.gpt_oss.gpt_oss import gpt_oss_20b_pretrain_config, gpt_oss_120b_pretrain_config
 from megatron.bridge.training.comm_overlap import CommOverlapConfig
@@ -80,11 +82,13 @@ def _apply_gpt_oss_20b_common_configs(cfg: ConfigContainer) -> None:
     """Apply legacy GPT-OSS 20B perf defaults."""
     cfg.mixed_precision.grad_reduce_in_fp32 = False
     cfg.ddp.grad_reduce_in_fp32 = False
-    cfg.model.apply_rope_fusion = False
+    cfg.model.apply_rope_fusion = True
     cfg.model.attention_backend = "auto"
     cfg.model.calculate_per_token_loss = False
     cfg.model.cpu_offloading_num_layers = 95
     cfg.model.cuda_graph_warmup_steps = 2
+    cfg.model.cuda_graph_use_single_mempool = False
+    cfg.train.skip_final_validation = True
     cfg.model.fused_single_qkv_rope = True
     cfg.model.moe_aux_loss_coeff = 0.0
     cfg.model.moe_flex_dispatcher_backend = "hybridep"
@@ -98,12 +102,16 @@ def _apply_gpt_oss_20b_common_configs(cfg: ConfigContainer) -> None:
     cfg.model.pipeline_model_parallel_size = 1
     cfg.model.position_embedding_type = "rope"
     cfg.model.seq_length = 8192
+    cfg.dataset.seq_length = 8192
     cfg.model.virtual_pipeline_model_parallel_size = None
     cfg.model.use_te_rng_tracker = True
     cfg.model.tp_only_amax_red = True
     cfg.model.vocab_size = 128256
     cfg.train.check_optimizer_step_success = False
-    cfg.train.skip_sync_grad_norm_across_mp = False
+    cfg.train.skip_sync_grad_norm_across_mp = True
+    cfg.logger.log_timers_to_tensorboard = False
+    cfg.logger.tensorboard_log_interval = 1
+    cfg.checkpoint.save_interval = 0
     cfg.checkpoint.dist_ckpt_strictness = "log_all"
     cfg.checkpoint.fully_parallel_load = True
     cfg.checkpoint.load_optim = False
@@ -123,6 +131,37 @@ def _apply_gpt_oss_20b_common_configs(cfg: ConfigContainer) -> None:
     cfg.scheduler.start_weight_decay = 0.1
     cfg.scheduler.end_weight_decay = 0.1
     cfg.scheduler.override_opt_param_scheduler = False
+    cfg.scheduler.lr_decay_iters = 1199872
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
+    cfg.dataset.eod_mask_loss = True
+
+
+def _apply_gpt_oss_20b_mlperf_architecture(cfg: ConfigContainer) -> None:
+    """Apply the MLPerf GPT-OSS 20B model architecture, which differs from the Hugging Face GPT-OSS model.
+
+    The MLPerf harness model is a bias-free SwiGLU MoE with vanilla softmax attention, a 128-token sliding window,
+    q/k layernorm and a smaller init std. The Hugging Face GPT-OSS model (the recipe default, derived from the bridge)
+    uses biases, a clamped QuickGELU-GLU, learnable softmax sinks and a 127-token window. As a result, recipes that
+    call this helper no longer match the Hugging Face checkpoint.
+
+    q/k layernorm is intentionally left disabled: Megatron-Core rejects ``fused_single_qkv_rope`` together with q/k
+    layernorm, and the MLPerf harness only combines them through a custom fused QK-norm+RoPE kernel that Bridge does
+    not have. These recipes therefore keep the fused single-QKV RoPE path and differ from the MLPerf model by the
+    q/k norms (about 3K parameters).
+    """
+    # Bias-free SwiGLU. add_bias_linear also controls the attention output-projection and router biases.
+    cfg.model.add_bias_linear = False
+    cfg.model.add_qkv_bias = False
+    cfg.model.activation_func = F.silu
+    cfg.model.activation_func_clamp_value = None
+    cfg.model.glu_linear_offset = 0.0
+    # Vanilla softmax (no learnable sinks) with a 128-token sliding window.
+    cfg.model.softmax_type = "vanilla"
+    cfg.model.window_size = (128, 0)
+    cfg.model.qk_layernorm = False
+    cfg.model.layernorm_epsilon = 1e-06
+    cfg.model.init_method_std = 0.008
+    cfg.model.embedding_init_method_std = 0.008
 
 
 def _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg: ConfigContainer) -> None:

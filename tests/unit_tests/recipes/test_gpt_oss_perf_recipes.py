@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
+import torch.nn.functional as F
 from scripts.common.benchmark_parallelism import data_parallel_size, topology_from_config
 
 from megatron.bridge.perf_recipes.gpt_oss import (
@@ -34,10 +35,12 @@ from megatron.bridge.perf_recipes.gpt_oss import (
     gpt_oss_20b_pretrain_8gpu_gb200_nvfp4_config,
     gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config,
     gpt_oss_20b_pretrain_8gpu_gb300_nvfp4_config,
+    gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config,
     gpt_oss_20b_pretrain_72gpu_gb200_fp8mx_config,
     gpt_oss_20b_pretrain_72gpu_gb200_nvfp4_config,
     gpt_oss_20b_pretrain_72gpu_gb300_fp8mx_config,
     gpt_oss_20b_pretrain_72gpu_gb300_nvfp4_config,
+    gpt_oss_20b_pretrain_192gpu_gb300_fp8mx_config,
     gpt_oss_20b_pretrain_512gpu_gb200_fp8mx_config,
     gpt_oss_20b_pretrain_512gpu_gb300_fp8mx_config,
 )
@@ -51,9 +54,33 @@ from tests.unit_tests.recipes.recipe_test_utils import (
 pytestmark = pytest.mark.unit
 
 _TE_GRAPH_SCOPE = ["attn", "moe_router", "moe_preprocess"]
+# The MLPerf GB300 runs at these scales leave NCCL user buffers for DP communication off.
+_NCCL_UB_DISABLED_RECIPES = frozenset(
+    {
+        "gpt_oss_20b_pretrain_72gpu_gb300_fp8mx_config",
+        "gpt_oss_20b_pretrain_192gpu_gb300_fp8mx_config",
+        "gpt_oss_20b_pretrain_512gpu_gb300_fp8mx_config",
+    }
+)
 _GPT_OSS_PACKAGE = importlib.import_module("megatron.bridge.perf_recipes.gpt_oss")
 _GPT_OSS_20B_RECIPES = tuple(
     factory for factory in discover_recipe_factories(_GPT_OSS_PACKAGE) if "_20b_" in factory.__name__
+)
+# GB300 and VRNVL72 recipes use the MLPerf model architecture instead of the Hugging Face GPT-OSS one.
+_MLPERF_ARCHITECTURE_20B_RECIPES = tuple(
+    factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ or "_vrnvl72_" in factory.__name__
+)
+
+
+_GB300_20B_FP8MX_RECIPES = tuple(
+    factory for factory in _GPT_OSS_20B_RECIPES if "_gb300_" in factory.__name__ and "_fp8mx_" in factory.__name__
+)
+# GB300 MXFP8 recipes that run FP8 dot-product attention with current scaling in the MLPerf harness.
+_GB300_20B_FP8_DPA_RECIPES = frozenset(
+    {
+        "gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config",
+        "gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config",
+    }
 )
 
 
@@ -200,7 +227,29 @@ _MLPERF_GB200_GB300_20B_RECIPES: tuple[tuple[Callable[[], ConfigContainer], _Mlp
             lr_warmup_iters=256,
             cuda_graph_impl="local",
             hybridep_ranks=1,
-            moe_expert_rank_capacity_factor=1.5,
+            moe_expert_rank_capacity_factor=1.2,
+            average_in_collective=True,
+        ),
+    ),
+    (
+        gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config,
+        _MlperfGptOss20bExpected(
+            tp=1,
+            cp=1,
+            ep=1,
+            etp=1,
+            sequence_parallel=False,
+            global_batch_size=64,
+            micro_batch_size=1,
+            lr=0.001,
+            min_lr=1e-4,
+            eval_interval=192,
+            eval_iters=16,
+            lr_warmup_iters=192,
+            cuda_graph_impl="local",
+            hybridep_ranks=1,
+            moe_expert_rank_capacity_factor=2,
+            average_in_collective=True,
         ),
     ),
     (
@@ -262,6 +311,26 @@ _MLPERF_GB200_GB300_20B_RECIPES: tuple[tuple[Callable[[], ConfigContainer], _Mlp
         ),
     ),
     (
+        gpt_oss_20b_pretrain_192gpu_gb300_fp8mx_config,
+        _MlperfGptOss20bExpected(
+            tp=2,
+            cp=2,
+            ep=8,
+            etp=1,
+            sequence_parallel=True,
+            global_batch_size=48,
+            micro_batch_size=1,
+            lr=0.00045,
+            min_lr=4.5e-5,
+            eval_interval=256,
+            eval_iters=22,
+            lr_warmup_iters=128,
+            cuda_graph_impl="local",
+            hybridep_ranks=8,
+            moe_expert_rank_capacity_factor=7,
+        ),
+    ),
+    (
         gpt_oss_20b_pretrain_512gpu_gb300_fp8mx_config,
         _MlperfGptOss20bExpected(
             tp=2,
@@ -312,13 +381,51 @@ def test_gpt_oss_20b_perf_recipes_apply_common_defaults(
     assert cfg.model.moe_flex_dispatcher_backend == "hybridep"
     assert cfg.ddp.data_parallel_sharding_strategy == "optim_grads_params"
     assert cfg.ddp.fsdp_double_buffer is True
-    assert cfg.ddp.nccl_ub is True
+    assert cfg.ddp.nccl_ub is (recipe_factory.__name__ not in _NCCL_UB_DISABLED_RECIPES)
     assert cfg.ddp.overlap_param_gather is True
     assert cfg.optimizer.overlap_param_gather is False
     assert cfg.rng.te_rng_tracker is True
+    assert cfg.train.skip_sync_grad_norm_across_mp is True
+    assert cfg.logger.log_timers_to_tensorboard is False
+    assert cfg.logger.tensorboard_log_interval == 1
 
     gpu_count = _gpu_count_from_recipe_name(recipe_factory.__name__)
     assert data_parallel_size(num_gpus=gpu_count, topology=topology_from_config(cfg.model)) >= 1
+
+
+@pytest.mark.parametrize("recipe_factory", _GPT_OSS_20B_RECIPES, ids=lambda factory: factory.__name__)
+def test_gpt_oss_20b_perf_recipes_enable_fused_rope(
+    recipe_factory: Callable[[], ConfigContainer],
+) -> None:
+    """Every 20B perf recipe uses fused RoPE kernels and keeps the single-QKV RoPE path."""
+    model = recipe_factory().model
+
+    assert model.apply_rope_fusion is True
+    assert model.fused_single_qkv_rope is True
+    assert model.position_embedding_type == "rope"
+
+
+@pytest.mark.parametrize("recipe_factory", _MLPERF_ARCHITECTURE_20B_RECIPES, ids=lambda factory: factory.__name__)
+def test_gpt_oss_20b_gb300_vrnvl72_perf_recipes_use_mlperf_architecture(
+    recipe_factory: Callable[[], ConfigContainer],
+) -> None:
+    """GB300 and VRNVL72 20B recipes use the MLPerf model, not the Hugging Face GPT-OSS architecture."""
+    model = recipe_factory().model
+
+    assert model.add_bias_linear is False
+    assert model.add_qkv_bias is False
+    assert model.activation_func is F.silu
+    assert model.activation_func_clamp_value is None
+    assert model.glu_linear_offset == 0.0
+    assert model.softmax_type == "vanilla"
+    assert model.window_size == (128, 0)
+    assert model.window_attn_skip_freq == 2
+    # q/k layernorm stays off: Megatron-Core does not allow it together with fused single-QKV RoPE.
+    assert model.qk_layernorm is False
+    assert model.fused_single_qkv_rope is True
+    assert model.layernorm_epsilon == 1e-06
+    assert model.init_method_std == 0.008
+    assert model.embedding_init_method_std == 0.008
 
 
 @pytest.mark.parametrize(

@@ -18,15 +18,17 @@ from megatron.bridge.perf_recipes.environment import COMMON_PERF_ENV_VARS
 from megatron.bridge.perf_recipes.gpt_oss.common import (
     ConfigContainer,
     _apply_gpt_oss_20b_common_configs,
+    _apply_gpt_oss_20b_mlperf_architecture,
     _apply_gpt_oss_20b_transformer_engine_graph_configs,
     _benchmark_common,
-    _gpt_oss_20b_fp8mx_precision,
     _gpt_oss_20b_nvfp4_precision,
     gpt_oss_20b_pretrain_config,
 )
 from megatron.bridge.perf_recipes.gpt_oss.gb300.gpt_oss import (
     _build_gpt_oss_120b_gb300_fp8mx,
+    gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config,
     gpt_oss_20b_pretrain_8gpu_gb300_nvfp4_config,
+    gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config,
     gpt_oss_120b_pretrain_64gpu_gb300_bf16_config,
 )
 
@@ -62,28 +64,17 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
 
 
 def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
-    """GPT-OSS 20B pretrain: 8× VRNVL72, MXFP8."""
-    cfg = gpt_oss_20b_pretrain_config()
-    cfg.mixed_precision = _gpt_oss_20b_fp8mx_precision()
-
-    cfg.model.tensor_model_parallel_size = 1
-    cfg.model.context_parallel_size = 1
-    cfg.model.expert_model_parallel_size = 1
-    cfg.model.expert_tensor_parallel_size = 1
-    cfg.model.sequence_parallel = False
-    cfg.train.global_batch_size = 24
-    cfg.train.micro_batch_size = 3
-
-    _benchmark_common(cfg)
-    _apply_gpt_oss_20b_common_configs(cfg)
-    _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
-
-    cfg.model.cuda_graph_warmup_steps = 1
-    cfg.optimizer.lr = 0.0003
-    cfg.optimizer.min_lr = 3e-05
-    cfg.validation.eval_interval = 2000
-    cfg.validation.eval_iters = 32
-    cfg.scheduler.lr_warmup_iters = 10
+    """GPT-OSS 20B pretrain: 8× VRNVL72, MXFP8 (GB300 layout with VR200 LR and warmup)."""
+    cfg = gpt_oss_20b_pretrain_8gpu_gb300_fp8mx_config()
+    cfg.optimizer.lr = 5e-04
+    cfg.optimizer.min_lr = 5e-05
+    cfg.optimizer.use_layer_wise_param_layout  = False
+    cfg.scheduler.lr_warmup_iters = 256
+    cfg.scheduler.lr_decay_iters = 1199872
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
+    cfg.dataset.eod_mask_loss = True
+    cfg.train.manual_gc_interval = 500
+    cfg.train.manual_gc_eval = False
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -91,9 +82,16 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
         "CUDA_DEVICE_MAX_CONNECTIONS": 32,
         # CUDA graph and allocator behavior for this recipe.
         "TORCH_NCCL_AVOID_RECORD_STREAMS": 1,
-        # NCCL user-buffer and launch settings.
+        # NCCL settings matching the MLPerf GPT-OSS 20B harness. NCCL_CTA_POLICY is left at its default
+        # (the harness does not set it for this system) and NVLS stays at its default of enabled.
         "NCCL_NVLS_ENABLE": 1,
-        "NCCL_CTA_POLICY": 1,
+        "NCCL_COLLNET_ENABLE": 0,
+        # NCCL must stay out of the full-iteration CUDA graph registration path.
+        "NCCL_GRAPH_REGISTER": 0,
+        "NCCL_MIN_NCHANNELS": 4,
+        "NCCL_P2P_NET_CHUNKSIZE": 2097152,
+        "NCCL_SHARP_GROUP_SIZE_THRESH": 2,
+        "NCCL_WORK_FIFO_DEPTH": 1048576,
         # HybridEP topology for the target system.
         "NUM_OF_HYBRID_EP_RANKS_PER_NVLINK_DOMAIN": 1,
         "NUM_OF_TOKENS_PER_CHUNK_COMBINE_API": 128,
@@ -101,6 +99,53 @@ def gpt_oss_20b_pretrain_8gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
         "USE_MNNVL": 1,
         # Transformer Engine overlap settings for this model.
         "NVTE_BWD_LAYERNORM_SM_MARGIN": 20,
+        "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
+        "NVTE_FWD_LAYERNORM_SM_MARGIN": 20,
+        # Use cuDNN LayerNorm for this measured baseline.
+        "NVTE_NORM_BWD_USE_CUDNN": 1,
+        "NVTE_NORM_FWD_USE_CUDNN": 1,
+        "NVTE_DPA_FP8DS_AMAX_ALGO": "most_recent",
+        "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
+    }
+    return cfg
+
+
+def gpt_oss_20b_pretrain_64gpu_vrnvl72_fp8mx_config() -> ConfigContainer:
+    """GPT-OSS 20B pretrain: 64× VRNVL72, MXFP8 (alias of GB300)."""
+    cfg = gpt_oss_20b_pretrain_64gpu_gb300_fp8mx_config()
+    cfg.scheduler.lr_decay_iters = 1199808
+    cfg.scheduler.lr_wsd_decay_style = "exponential"
+    cfg.dataset.eod_mask_loss = True
+    cfg.train.manual_gc_interval = 500
+    cfg.train.manual_gc_eval = False
+    # Keep process settings next to the recipe so users can see the exact benchmark environment.
+    cfg.env_vars = {
+        **COMMON_PERF_ENV_VARS,
+        # CUDA stream scheduling for this model and parallel layout.
+        "CUDA_DEVICE_MAX_CONNECTIONS": 32,
+        # CUDA graph and allocator behavior for this recipe.
+        "TORCH_NCCL_AVOID_RECORD_STREAMS": 1,
+        # NCCL settings matching the MLPerf GPT-OSS 20B 16x4x1 (64 GPU) harness leaf. NVLS stays at its
+        # default of enabled.
+        "NCCL_NVLS_ENABLE": 1,
+        "NCCL_COLLNET_ENABLE": 0,
+        # The MLPerf leaf moves the parameter all-gathers to copy engines with the ZERO CTA policy
+        # (requires NCCL 2.28 or newer).
+        "NCCL_CTA_POLICY": "ZERO",
+        # NCCL must stay out of the full-iteration CUDA graph registration path.
+        "NCCL_GRAPH_REGISTER": 0,
+        "NCCL_MIN_NCHANNELS": 4,
+        "NCCL_P2P_NET_CHUNKSIZE": 2097152,
+        "NCCL_SHARP_GROUP_SIZE_THRESH": 2,
+        "NCCL_WORK_FIFO_DEPTH": 1048576,
+        # HybridEP topology for the target system.
+        "NUM_OF_HYBRID_EP_RANKS_PER_NVLINK_DOMAIN": 1,
+        "NUM_OF_TOKENS_PER_CHUNK_COMBINE_API": 128,
+        "NVLINK_DOMAIN_SIZE": 72,
+        "USE_MNNVL": 1,
+        # Transformer Engine overlap settings for this model.
+        "NVTE_BWD_LAYERNORM_SM_MARGIN": 20,
+        "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
         "NVTE_FWD_LAYERNORM_SM_MARGIN": 20,
         # Use cuDNN LayerNorm for this measured baseline.
         "NVTE_NORM_BWD_USE_CUDNN": 1,
@@ -124,6 +169,7 @@ def gpt_oss_20b_pretrain_64gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
 
     _benchmark_common(cfg)
     _apply_gpt_oss_20b_common_configs(cfg)
+    _apply_gpt_oss_20b_mlperf_architecture(cfg)
     _apply_gpt_oss_20b_transformer_engine_graph_configs(cfg)
 
     cfg.model.cuda_graph_warmup_steps = 1
@@ -131,6 +177,7 @@ def gpt_oss_20b_pretrain_64gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
     cfg.optimizer.min_lr = 0.0006
     cfg.validation.eval_interval = 384
     cfg.validation.eval_iters = 43
+    cfg.train.eval_iters = 43
     cfg.scheduler.lr_warmup_iters = 64
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
