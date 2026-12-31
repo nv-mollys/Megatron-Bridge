@@ -206,6 +206,7 @@ def _llama31_8b_common(cfg: ConfigContainer) -> None:
     cfg.optimizer.use_distributed_optimizer = True
     cfg.optimizer.weight_decay = 0.1
     cfg.optimizer.bucket_size = 768000000
+    cfg.ddp.nccl_ub = True
     cfg.ddp.data_parallel_sharding_strategy = "optim_grads_params"
     cfg.ddp.delay_wgrad_compute = False
     cfg.ddp.overlap_grad_reduce = True

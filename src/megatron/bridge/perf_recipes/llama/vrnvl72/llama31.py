@@ -29,10 +29,7 @@ from megatron.bridge.perf_recipes.llama.gb300.llama31 import (
 def llama31_8b_pretrain_8gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
     """Llama3.1 8B pretrain: 8x VRNVL72, NVFP4 (alias of GB300)."""
     cfg = llama31_8b_pretrain_8gpu_gb300_nvfp4_config()
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
-    # Allocate the DDP parameter and gradient buffers in an NCCL memory pool registered on the DP group.
-    cfg.ddp.nccl_ub = True
     # cudnn-frontend has no Rubin kernel for the fused dense MLP grouped GEMM; keep it off on VR.
     cfg.model.use_grouped_gemm_for_dense_mlp = False
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
@@ -73,7 +70,6 @@ def llama31_8b_pretrain_8gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
 def llama31_8b_pretrain_72gpu_vrnvl72_nvfp4_config() -> ConfigContainer:
     """Llama3.1 8B pretrain: 72x VRNVL72, NVFP4 (alias of GB300)."""
     cfg = llama31_8b_pretrain_72gpu_gb300_nvfp4_config()
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
     # cudnn-frontend has no Rubin kernel for the fused dense MLP grouped GEMM; keep it off on VR.
     cfg.model.use_grouped_gemm_for_dense_mlp = False

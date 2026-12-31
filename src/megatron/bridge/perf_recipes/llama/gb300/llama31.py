@@ -68,12 +68,7 @@ def llama31_8b_pretrain_8gpu_gb300_nvfp4_config() -> ConfigContainer:
     cfg.scheduler.lr_warmup_steps = 256
     cfg.scheduler.wd_incr_steps = 19200000
     cfg.checkpoint.load_main_params_from_ckpt = False
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
-    # Allocate the DDP parameter and gradient buffers in an NCCL memory pool registered on the DP group.
-    cfg.ddp.nccl_ub = True
-    # Fused dense MLP grouped GEMM; pairs with NVTE_CUTEDSL_FUSED_GROUPED_MLP below.
-    cfg.model.use_grouped_gemm_for_dense_mlp = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -102,9 +97,6 @@ def llama31_8b_pretrain_8gpu_gb300_nvfp4_config() -> ConfigContainer:
         "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
         "NVTE_DPA_FP8_FORMAT": "HYBRID",
         "NVTE_DPA_FP8_RECIPE": "Float8CurrentScaling",
-        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.use_grouped_gemm_for_dense_mlp.
-        "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
-        "NVTE_CUTEDSL_FUSED_GROUPED_MLP_FC1_GLU_RHT_AMAX_TMEM": 0,
     }
     return cfg
 
@@ -151,10 +143,7 @@ def llama31_8b_pretrain_72gpu_gb300_nvfp4_config() -> ConfigContainer:
     cfg.scheduler.lr_warmup_steps = 4608
     cfg.scheduler.wd_incr_steps = 86400000
     cfg.checkpoint.load_main_params_from_ckpt = False
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
-    # Fused dense MLP grouped GEMM; pairs with NVTE_CUTEDSL_FUSED_GROUPED_MLP below.
-    cfg.model.use_grouped_gemm_for_dense_mlp = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
         **COMMON_PERF_ENV_VARS,
@@ -183,9 +172,6 @@ def llama31_8b_pretrain_72gpu_gb300_nvfp4_config() -> ConfigContainer:
         "NVTE_DPA_FP8DS_AMAX_HISTLEN": 1,
         "NVTE_DPA_FP8_FORMAT": "HYBRID",
         "NVTE_DPA_FP8_RECIPE": "Float8CurrentScaling",
-        # Fused dense MLP (CuTe DSL grouped GEMM + GLU); pairs with model.use_grouped_gemm_for_dense_mlp.
-        "NVTE_CUTEDSL_FUSED_GROUPED_MLP": 1,
-        "NVTE_CUTEDSL_FUSED_GROUPED_MLP_FC1_GLU_RHT_AMAX_TMEM": 0,
     }
     return cfg
 
@@ -230,7 +216,6 @@ def llama31_8b_pretrain_512gpu_gb300_fp8cs_config() -> ConfigContainer:
     cfg.scheduler.lr_warmup_steps = 4096
     cfg.scheduler.wd_incr_steps = 76800000
     cfg.checkpoint.load_main_params_from_ckpt = True
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
@@ -299,7 +284,6 @@ def llama31_8b_pretrain_192gpu_gb300_fp8cs_config() -> ConfigContainer:
     cfg.scheduler.lr_warmup_steps = 6144
     cfg.scheduler.wd_incr_steps = 57600000
     cfg.checkpoint.load_main_params_from_ckpt = True
-    # MLPerf rank order.
     cfg.dist.use_tp_pp_dp_mapping = True
     # Keep process settings next to the recipe so users can see the exact benchmark environment.
     cfg.env_vars = {
